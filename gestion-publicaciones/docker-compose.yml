@@ -1,0 +1,80 @@
+version: '3.8'
+
+networks:
+  gestion-net:
+    driver: bridge
+
+services:
+
+  # Eureka Server
+  service-eureka:
+    build: ./service-eureka
+    container_name: service-eureka
+    ports:
+      - "8761:8761"
+    networks:
+      - gestion-net
+    environment:
+      - SPRING_PROFILES_ACTIVE=default
+
+  # API Gateway
+  api-gateway:
+    build: ./api-gateway
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      - service-eureka
+    networks:
+      - gestion-net
+    environment:
+      - SPRING_PROFILES_ACTIVE=default
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://service-eureka:8761/eureka
+
+  # Microservicio de Autenticación
+  service-auth:
+    build: ./service-auth
+    container_name: service-auth
+    ports:
+      - "8081:8081"
+    depends_on:
+      - service-eureka
+      - cockroachdb
+      - rabbitmq
+    networks:
+      - gestion-net
+    environment:
+      - SPRING_PROFILES_ACTIVE=default
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://service-eureka:8761/eureka
+      - DB_USERNAME=tania
+      - DB_PASSWORD=TQCFgI_QVLyl5HXXd72pcw
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://cockroachdb:26257/arquitectura_software?sslmode=disable
+
+  # RabbitMQ
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - gestion-net
+    environment:
+      - RABBITMQ_DEFAULT_USER=admin
+      - RABBITMQ_DEFAULT_PASS=admin
+
+  # CockroachDB
+  cockroachdb:
+    image: cockroachdb/cockroach:v23.1.11
+    container_name: cockroachdb
+    command: start-single-node --insecure
+    ports:
+      - "26257:26257"
+      - "8082:8082"  # Cambiado para evitar conflicto con api-gateway
+    networks:
+      - gestion-net
+    volumes:
+      - cockroach-data:/cockroach/cockroach-data
+
+volumes:
+  cockroach-data:
